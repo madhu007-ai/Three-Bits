@@ -16,5 +16,12 @@ app.get('/api/v1/health/db', async (req, res) => {
         res.status(500).json({ success: false, error: { message: 'Database unavailable' } });
     }
 });
+app.use('/api/v1/auth', require('./routes/auth.routes'));
+
+app.use((error, req, res, next) => {
+    console.error(error.message);
+    const status = error.status || 500;
+    res.status(status).json({ success: false, error: { message: status === 500 ? 'Something went wrong' : 'Bad request' } });
+});
 
 module.exports = app;
