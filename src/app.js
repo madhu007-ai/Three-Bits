@@ -1,11 +1,20 @@
 const express = require('express');
-
+const pool = require('./config/db');
 const app = express();
 
 app.use(express.json());
 
 app.get('/api/v1/health', (req, res) => {
     res.status(200).json({ success: true, data: { status: 'ok' } });
+});
+app.get('/api/v1/health/db', async (req, res) => {
+    try {
+        const result = await pool.query('SELECT current_database() AS database');
+        res.json({ success: true, data: result.rows[0] });
+    } catch (error) {
+        console.error(error.message);
+        res.status(500).json({ success: false, error: { message: 'Database unavailable' } });
+    }
 });
 
 module.exports = app;
