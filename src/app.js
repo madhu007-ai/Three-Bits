@@ -18,6 +18,7 @@ app.get('/api/v1/health/db', async (req, res) => {
 });
 app.use('/api/v1/auth', require('./routes/auth.routes'));
 app.use('/api/v1/menu-categories', require('./routes/category.routes'));
+app.use('/api/v1/menu-items', require('./routes/menuItem.routes'));
 
 app.use((error, req, res, next) => {
     console.error(error.message);
