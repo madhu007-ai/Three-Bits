@@ -1,0 +1,41 @@
+const express = require('express');
+const jwt = require('jsonwebtoken');
+const rateLimit = require('express-rate-limit');
+const repo = require('../repositories/customer.repository');
+
+const router = express.Router();
+const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 100 });
+const fail = (res, status, message) =>
+    res.status(status).json({ success: false, error: { message } });
+
+router.post('/sessions', limiter, async (req, res) => {
+    const { qrToken } = req.body || {};
+    if (typeof qrToken !== 'string' || !/^[0-9a-f]{64}$/.test(qrToken)) {
+        return fail(res, 400, 'Invalid QR code');
+    }
+    const session = await repo.openSession(qrToken);
+    if (!session) return fail(res, 404, 'Invalid QR code');
+
+    const token = jwt.sign({ sessionId: session.sessionId }, process.env.JWT_SECRET,
+        { audience: 'guest', expiresIn: '3h' });
+    res.json({ success: true, data: { token, tableNumber: session.tableNumber } });
+});
+
+async function guest(req, res, next) {
+    const token = (req.headers.authorization || '').replace('Bearer ', '');
+    let payload;
+    try {
+        payload = jwt.verify(token, process.env.JWT_SECRET, { audience: 'guest', algorithms: ['HS256'] });
+    } catch {
+        return fail(res, 401, 'Please scan the QR code again');
+    }
+    req.tableSession = await repo.findOpenSession(payload.sessionId);
+    if (!req.tableSession) return fail(res, 401, 'Please scan the QR code again');
+    next();
+}
+
+router.get('/menu', guest, async (req, res) => {
+    res.json({ success: true, data: await repo.findMenu(req.tableSession.restaurant_id) });
+});
+
+module.exports = router;
