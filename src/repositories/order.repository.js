@@ -1,6 +1,15 @@
 const pool = require('../config/db');
+const { publishOrder } = require('../sockets');
 
 const COLUMNS = 'id, order_number AS "orderNumber", status, subtotal, notes';
+
+const ALLOWED_FROM = {
+    accepted: ['pending'],
+    preparing: ['accepted'],
+    ready: ['preparing'],
+    completed: ['ready'],
+    cancelled: ['pending', 'accepted', 'preparing']
+};
 
 function reject(message) {
     const error = new Error(message);
@@ -99,6 +108,7 @@ async function create(session, { items, notes = '', idempotencyKey }) {
             [orderId]
         );
         await db.query('COMMIT');
+        publishOrder('order:created', session.restaurant_id, session.id, total.rows[0]);
         return total.rows[0];
     } catch (error) {
         await db.query('ROLLBACK');
@@ -115,13 +125,6 @@ async function findBySession(sessionId) {
     );
     return result.rows;
 }
-const ALLOWED_FROM = {
-    accepted: ['pending'],
-    preparing: ['accepted'],
-    ready: ['preparing'],
-    completed: ['ready'],
-    cancelled: ['pending', 'accepted', 'preparing']
-};
 
 async function findActive(restaurantId) {
     const result = await pool.query(
@@ -148,7 +151,7 @@ async function changeStatus({ orderId, restaurantId, to, userId = null,
     try {
         await db.query('BEGIN');
         const found = await db.query(
-            `SELECT status FROM orders WHERE id = $1 AND restaurant_id = $2
+            `SELECT status, table_session_id FROM orders WHERE id = $1 AND restaurant_id = $2
          AND ($3::uuid IS NULL OR table_session_id = $3) FOR UPDATE`,
             [orderId, restaurantId, sessionId]
         );
@@ -167,6 +170,7 @@ async function changeStatus({ orderId, restaurantId, to, userId = null,
             [orderId, from, to, userId]
         );
         await db.query('COMMIT');
+        publishOrder(`order:${to}`, restaurantId, found.rows[0].table_session_id, result.rows[0]);
         return { order: result.rows[0] };
     } catch (error) {
         await db.query('ROLLBACK');
@@ -175,4 +179,5 @@ async function changeStatus({ orderId, restaurantId, to, userId = null,
         db.release();
     }
 }
+
 module.exports = { create, findBySession, findActive, changeStatus };

@@ -1,7 +1,10 @@
 const express = require('express');
+const cors = require('cors');
 const pool = require('./config/db');
+
 const app = express();
 
+app.use(cors({ origin: (process.env.CORS_ORIGINS || '').split(',') }));
 app.use(express.json());
 
 app.get('/api/v1/health', (req, res) => {
