@@ -2,6 +2,8 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const rateLimit = require('express-rate-limit');
 const repo = require('../repositories/customer.repository');
+const orders = require('../repositories/order.repository');
+const { validateOrder } = require('../validators/order.validator');
 
 const router = express.Router();
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 100 });
@@ -36,6 +38,19 @@ async function guest(req, res, next) {
 
 router.get('/menu', guest, async (req, res) => {
     res.json({ success: true, data: await repo.findMenu(req.tableSession.restaurant_id) });
+});
+router.post('/orders', limiter, guest, validateOrder, async (req, res) => {
+    try {
+        const order = await orders.create(req.tableSession, req.body);
+        res.status(201).json({ success: true, data: order });
+    } catch (error) {
+        if (!error.expose) throw error;
+        fail(res, 409, error.message);
+    }
+});
+
+router.get('/orders', guest, async (req, res) => {
+    res.json({ success: true, data: await orders.findBySession(req.tableSession.id) });
 });
 
 module.exports = router;
