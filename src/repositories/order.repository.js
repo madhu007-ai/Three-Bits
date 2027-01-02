@@ -81,7 +81,9 @@ async function create(session, { items, notes = '', idempotencyKey }) {
             await db.query('COMMIT');
             return repeat.rows[0];
         }
-
+        const billed = await db.query(
+            `SELECT 1 FROM bills WHERE table_session_id = $1 AND status <> 'void'`, [session.id]);
+        if (billed.rowCount > 0) throw reject('The bill is already prepared. Please ask staff');
         const number = await db.query(
             `UPDATE restaurants SET last_order_number = last_order_number + 1
        WHERE id = $1 RETURNING last_order_number`,
