@@ -115,5 +115,64 @@ async function findBySession(sessionId) {
     );
     return result.rows;
 }
+const ALLOWED_FROM = {
+    accepted: ['pending'],
+    preparing: ['accepted'],
+    ready: ['preparing'],
+    completed: ['ready'],
+    cancelled: ['pending', 'accepted', 'preparing']
+};
 
-module.exports = { create, findBySession };
+async function findActive(restaurantId) {
+    const result = await pool.query(
+        `SELECT o.id, o.order_number AS "orderNumber", t.table_number AS "tableNumber",
+       o.status, o.notes,
+       floor(extract(epoch FROM now() - o.created_at) / 60)::int AS "waitingMinutes",
+       (SELECT json_agg(json_build_object('name', i.item_name, 'variant', i.variant_name,
+           'quantity', i.quantity, 'addons',
+           ARRAY(SELECT a.addon_name FROM order_item_addons a WHERE a.order_item_id = i.id)))
+        FROM order_items i WHERE i.order_id = o.id) AS items
+     FROM orders o
+     JOIN table_sessions s ON s.id = o.table_session_id
+     JOIN restaurant_tables t ON t.id = s.table_id
+     WHERE o.restaurant_id = $1 AND o.status IN ('pending','accepted','preparing','ready')
+     ORDER BY o.created_at`,
+        [restaurantId]
+    );
+    return result.rows;
+}
+
+async function changeStatus({ orderId, restaurantId, to, userId = null,
+    sessionId = null, allowedFrom = ALLOWED_FROM[to] }) {
+    const db = await pool.connect();
+    try {
+        await db.query('BEGIN');
+        const found = await db.query(
+            `SELECT status FROM orders WHERE id = $1 AND restaurant_id = $2
+         AND ($3::uuid IS NULL OR table_session_id = $3) FOR UPDATE`,
+            [orderId, restaurantId, sessionId]
+        );
+        const from = found.rows[0]?.status;
+        if (!from || !allowedFrom.includes(from)) {
+            await db.query('ROLLBACK');
+            return { error: from ? 409 : 404 };
+        }
+        const result = await db.query(
+            `UPDATE orders SET status = $2, updated_at = now() WHERE id = $1 RETURNING ${COLUMNS}`,
+            [orderId, to]
+        );
+        await db.query(
+            `INSERT INTO order_status_history (order_id, from_status, to_status, changed_by)
+       VALUES ($1, $2, $3, $4)`,
+            [orderId, from, to, userId]
+        );
+        await db.query('COMMIT');
+        return { order: result.rows[0] };
+    } catch (error) {
+        await db.query('ROLLBACK');
+        throw error;
+    } finally {
+        db.release();
+    }
+}
+module.exports = { create, findBySession, findActive, changeStatus };
