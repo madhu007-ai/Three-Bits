@@ -4,7 +4,7 @@ const rateLimit = require('express-rate-limit');
 const repo = require('../repositories/customer.repository');
 const orders = require('../repositories/order.repository');
 const { validateOrder } = require('../validators/order.validator');
-
+const { validateId } = require('../validators/menuItem.validator');
 const router = express.Router();
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 100 });
 const fail = (res, status, message) =>
@@ -52,5 +52,12 @@ router.post('/orders', limiter, guest, validateOrder, async (req, res) => {
 router.get('/orders', guest, async (req, res) => {
     res.json({ success: true, data: await orders.findBySession(req.tableSession.id) });
 });
-
+router.post('/orders/:id/cancel', guest, validateId, async (req, res) => {
+    const result = await orders.changeStatus({
+        orderId: req.params.id, restaurantId: req.tableSession.restaurant_id,
+        sessionId: req.tableSession.id, to: 'cancelled', allowedFrom: ['pending']
+    });
+    if (result.error) return fail(res, result.error, 'Order cannot be cancelled');
+    res.json({ success: true, data: result.order });
+});
 module.exports = router;
