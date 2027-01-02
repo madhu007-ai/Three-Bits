@@ -36,7 +36,14 @@ async function findOpenSession(id) {
 async function findMenu(restaurantId) {
     const result = await pool.query(
         `SELECT i.id, c.name AS category, i.name, i.description, i.price,
-       i.is_available AS "isAvailable"
+      i.is_available AS "isAvailable",
+COALESCE((SELECT json_agg(json_build_object('id', v.id, 'name', v.name,
+    'price', v.price::text, 'isAvailable', v.is_available) ORDER BY v.price)
+  FROM menu_item_variants v WHERE v.menu_item_id = i.id), '[]') AS variants,
+COALESCE((SELECT json_agg(json_build_object('id', a.id, 'name', a.name,
+    'price', a.price::text, 'isAvailable', a.is_available) ORDER BY a.name)
+  FROM menu_item_addons m JOIN addons a ON a.id = m.addon_id
+  WHERE m.menu_item_id = i.id AND a.is_active), '[]') AS addons
      FROM menu_items i JOIN menu_categories c ON c.id = i.category_id
      WHERE i.restaurant_id = $1 AND i.is_active AND c.is_active
      ORDER BY c.display_order, c.name, i.name`,
