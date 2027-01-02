@@ -25,6 +25,7 @@ app.use('/api/v1/menu-items', require('./routes/menuItem.routes'));
 app.use('/api/v1/tables', require('./routes/table.routes'));
 app.use('/api/v1/customer', require('./routes/customer.routes'));
 app.use('/api/v1/orders', require('./routes/order.routes'));
+app.use('/api/v1', require('./routes/billing.routes'));
 app.use('/api/v1', require('./routes/menuOption.routes'));
 app.use((error, req, res, next) => {
     if (error.code === '23505') return res.status(409).json({ success: false, error: { message: 'Already exists' } });

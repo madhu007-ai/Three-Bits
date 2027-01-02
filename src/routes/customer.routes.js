@@ -60,4 +60,8 @@ router.post('/orders/:id/cancel', guest, validateId, async (req, res) => {
     if (result.error) return fail(res, result.error, 'Order cannot be cancelled');
     res.json({ success: true, data: result.order });
 });
+router.get('/bill', guest, async (req, res) => {
+    const billing = require('../repositories/billing.repository');
+    res.json({ success: true, data: (await billing.findBySession(req.tableSession.id)) ?? null });
+});
 module.exports = router;
